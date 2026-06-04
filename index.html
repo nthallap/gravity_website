@@ -1,0 +1,1468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AETHER - Interactive 3D Particle System</title>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+  
+  <!-- Three.js and OrbitControls CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  
+  <!-- MediaPipe Hands CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+  <style>
+    :root {
+      --bg-color: #050608;
+      --panel-bg: rgba(8, 8, 14, 0.38);
+      --border-color: rgba(255, 255, 255, 0.12);
+      --text-primary: #ffffff;
+      --text-secondary: rgba(255, 255, 255, 0.6);
+      --accent-color: #00ffaa;
+      --accent-glow: rgba(0, 255, 170, 0.4);
+    }
+
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-color);
+      font-family: 'Inter', sans-serif;
+      color: var(--text-primary);
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* UI Panels (Glassmorphism with strong frosted blur) */
+    .overlay-panel {
+      position: absolute;
+      z-index: 10;
+      pointer-events: auto;
+      background: var(--panel-bg);
+      backdrop-filter: blur(28px);
+      -webkit-backdrop-filter: blur(28px);
+      border: 1px solid var(--border-color);
+      box-shadow: inset 0 0 15px rgba(255, 255, 255, 0.05), 0 25px 45px rgba(0, 0, 0, 0.65);
+      transition: border-color 0.3s ease;
+    }
+
+    .header-panel {
+      top: 25px;
+      left: 25px;
+      padding: 16px 24px;
+      border-radius: 16px;
+    }
+
+    .header-panel h1 {
+      font-family: 'Orbitron', sans-serif;
+      margin: 0 0 3px 0;
+      font-size: 1.6rem;
+      letter-spacing: 2px;
+      background: linear-gradient(45deg, var(--accent-color), #00d2ff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      text-shadow: 0 0 20px var(--accent-glow);
+    }
+
+    .header-panel p {
+      margin: 0;
+      font-size: 0.72rem;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+    }
+
+    .control-panel {
+      top: 25px;
+      right: 25px;
+      width: 300px;
+      border-radius: 16px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .panel-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .section-title {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--accent-color);
+      margin-bottom: 3px;
+      transition: color 0.3s ease;
+    }
+
+    /* Dropdown Stylings */
+    .dropdown, .text-input {
+      width: 100%;
+      padding: 12px 14px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      color: var(--text-primary);
+      font-size: 0.85rem;
+      font-family: 'Inter', sans-serif;
+      outline: none;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      box-sizing: border-box;
+    }
+
+    .dropdown:hover, .text-input:hover, .text-input:focus {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .dropdown option {
+      background: #0f0f18;
+      color: var(--text-primary);
+    }
+
+    .text-input {
+      cursor: text;
+    }
+
+    .color-picker-wrapper {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 0;
+    }
+
+    .color-info {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .color-label {
+      font-size: 0.85rem;
+      font-weight: 500;
+    }
+
+    .color-value {
+      font-size: 0.7rem;
+      color: var(--text-secondary);
+      font-family: monospace;
+    }
+
+    input[type="color"] {
+      -webkit-appearance: none;
+      border: none;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      cursor: pointer;
+      background: none;
+      transition: transform 0.2s;
+      box-shadow: 0 0 10px rgba(0, 0, 0, 0.3);
+    }
+
+    input[type="color"]::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+
+    input[type="color"]::-webkit-color-swatch {
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      border-radius: 50%;
+    }
+
+    input[type="color"]:hover {
+      transform: scale(1.1);
+      box-shadow: 0 0 15px var(--accent-glow);
+    }
+
+    /* Buttons */
+    .btn {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      color: var(--text-primary);
+      padding: 10px 14px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease-in-out;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+
+    /* Tension meters */
+    .meters-container {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .meter-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .meter-label {
+      font-size: 0.75rem;
+      width: 65px;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .meter-bar-wrapper {
+      flex-grow: 1;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 3px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .meter-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent-color);
+      border-radius: 3px;
+      transition: width 0.1s ease-out, background-color 0.3s ease;
+      box-shadow: 0 0 8px var(--accent-color);
+    }
+
+    .meter-value {
+      font-size: 0.75rem;
+      width: 32px;
+      text-align: right;
+      font-family: monospace;
+      color: var(--accent-color);
+      transition: color 0.3s ease;
+    }
+
+    /* Help Panel */
+    .help-panel {
+      bottom: 25px;
+      left: 25px;
+      width: 260px;
+      border-radius: 16px;
+      padding: 20px;
+    }
+
+    .help-panel strong {
+      color: var(--accent-color);
+      font-family: 'Orbitron', sans-serif;
+      letter-spacing: 1px;
+      font-size: 0.8rem;
+      display: block;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      transition: color 0.3s ease;
+    }
+
+    .help-panel ul {
+      margin: 0;
+      padding-left: 14px;
+      color: var(--text-secondary);
+      font-size: 0.75rem;
+      line-height: 1.45;
+    }
+
+    .help-panel li {
+      margin-bottom: 6px;
+    }
+
+    .help-panel li:last-child {
+      margin-bottom: 0;
+    }
+
+    /* Webcam View */
+    .webcam-container {
+      position: absolute;
+      bottom: 25px;
+      right: 25px;
+      width: 160px;
+      height: 120px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 2px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+      transition: border-color 0.3s, transform 0.3s, box-shadow 0.3s;
+      z-index: 10;
+    }
+
+    .webcam-container.tracking {
+      border-color: var(--accent-color);
+      box-shadow: 0 0 15px var(--accent-glow);
+    }
+
+    video#webcam {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+
+    canvas#landmark-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      transform: scaleX(-1);
+      pointer-events: none;
+    }
+
+    /* Webcam Toggle Button */
+    .webcam-toggle-btn {
+      background: rgba(255, 51, 102, 0.15);
+      border: 1px solid rgba(255, 51, 102, 0.35);
+      color: #ff3366;
+      font-weight: 600;
+      width: 100%;
+    }
+
+    .webcam-toggle-btn.active {
+      background: rgba(0, 255, 170, 0.12);
+      border-color: rgba(0, 255, 170, 0.3);
+      color: var(--accent-color);
+    }
+
+    .webcam-toggle-btn:hover {
+      background: rgba(255, 51, 102, 0.25);
+    }
+
+    .webcam-toggle-btn.active:hover {
+      background: rgba(0, 255, 170, 0.22);
+    }
+
+    /* Status Label */
+    #tracking-status-text {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.4);
+      margin-top: 5px;
+      text-align: center;
+      transition: color 0.3s ease;
+    }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+      .control-panel {
+        top: auto;
+        bottom: 25px;
+        left: 25px;
+        right: 25px;
+        width: auto;
+        padding: 16px;
+      }
+      .webcam-container, .help-panel {
+        display: none; /* Hide elements on tiny screens to save space */
+      }
+      .header-panel {
+        background: rgba(11, 12, 16, 0.7);
+        padding: 10px;
+        border-radius: 8px;
+        backdrop-filter: blur(5px);
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- WebGL Canvas Container -->
+  <div id="canvas-container"></div>
+
+  <!-- Header -->
+  <div class="overlay-panel header-panel">
+    <h1 id="app-title">AETHER</h1>
+    <p>Cosmic Particle System</p>
+  </div>
+
+  <!-- Control Panel -->
+  <div class="overlay-panel control-panel">
+    
+    <!-- Category dropdown -->
+    <div class="panel-section">
+      <div class="section-title">Category</div>
+      <select id="category-select" class="dropdown" onchange="onCategoryChange()">
+        <option value="animals">Animals</option>
+        <option value="flowers">Flowers</option>
+        <option value="planets">Planets</option>
+        <option value="shapes" selected>Shapes</option>
+        <option value="text">Ask for Input</option>
+      </select>
+    </div>
+
+    <!-- Sub-shape list -->
+    <div class="panel-section" id="subshape-section">
+      <div class="section-title">Template Shape</div>
+      <select id="subshape-select" class="dropdown" onchange="onSubshapeChange()">
+        <!-- Loaded dynamically -->
+      </select>
+    </div>
+
+    <!-- Ask for Input Section -->
+    <div class="panel-section" id="text-input-section" style="display: none;">
+      <div class="section-title">Glow Text Input</div>
+      <input type="text" id="text-input" class="text-input" placeholder="Type text here..." value="AETHER">
+    </div>
+
+    <div class="panel-section">
+      <div class="section-title">Color Theme</div>
+      <div class="color-picker-wrapper">
+        <div class="color-info">
+          <span class="color-label">Core Glow</span>
+          <span class="color-value" id="color-hex">#00FFAA</span>
+        </div>
+        <input type="color" id="color-picker" value="#00ffaa">
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="section-title">Webcam Controller</div>
+      <button id="webcam-toggle" class="btn webcam-toggle-btn active" onclick="toggleWebcam()">Mute Webcam</button>
+      <div id="tracking-status-text">WEBCAM ACTIVE</div>
+    </div>
+
+    <div class="panel-section">
+      <div class="section-title">Gesture Tension</div>
+      <div class="meters-container">
+        <div class="meter-row">
+          <span class="meter-label" id="left-hand-label">Scale L</span>
+          <div class="meter-bar-wrapper">
+            <div id="left-meter" class="meter-bar-fill"></div>
+          </div>
+          <span id="left-value" class="meter-value">0%</span>
+        </div>
+        <div class="meter-row">
+          <span class="meter-label" id="right-hand-label">Expand R</span>
+          <div class="meter-bar-wrapper">
+            <div id="right-meter" class="meter-bar-fill"></div>
+          </div>
+          <span id="right-value" class="meter-value">0%</span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Help Panel -->
+  <div class="overlay-panel help-panel">
+    <strong>Interactivity Guide</strong>
+    <ul>
+      <li><strong>Left hand:</strong> Close fist to shrink, open to scale.</li>
+      <li><strong>Right hand:</strong> Close fist to contract, open to expand.</li>
+      <li><strong>Single hand:</strong> Directs both metrics.</li>
+      <li><strong>No hands:</strong> Breathing fallback animation.</li>
+    </ul>
+  </div>
+
+  <!-- Webcam Preview Overlay -->
+  <div class="webcam-container">
+    <video id="webcam" autoplay playsinline muted></video>
+    <canvas id="landmark-overlay"></canvas>
+  </div>
+
+  <script>
+    // Particle constants
+    const N = 6000;
+    let currentTemplateName = 'heart';
+    
+    // WebGL / Three.js Globals
+    let scene, camera, renderer, controls, clock;
+    let particleGeometry, particleMaterial, particleSystem, particleGroup, starField;
+    
+    // Particle target array
+    let templates = {};
+    const morphSpeeds = new Float32Array(N);
+
+    // Color controls
+    let targetColor = new THREE.Color(0x00ffaa);
+
+    // Hand tracking & gesture state
+    let handsTracker = null;
+    let activeStream = null;
+    let cameraActive = true;
+    let hasHandsDetected = false;
+    let isProcessingFrame = false; // Guard to prevent queue overloading
+    
+    // Tension targets and currents
+    let leftTension = 1.0;
+    let rightTension = 1.0;
+    let leftTensionTarget = 1.0;
+    let rightTensionTarget = 1.0;
+
+    // Connections map to draw hand skeleton
+    const HAND_CONNECTIONS = [
+      [0, 1], [1, 2], [2, 3], [3, 4],
+      [0, 5], [5, 6], [6, 7], [7, 8],
+      [5, 9], [9, 10], [10, 11], [11, 12],
+      [9, 13], [13, 14], [14, 15], [15, 16],
+      [13, 17], [17, 18], [18, 19], [19, 20],
+      [0, 17]
+    ];
+
+    // ==========================================
+    // Math Shapes Generators
+    // ==========================================
+
+    // --- ANIMALS ---
+
+    function generateButterfly() {
+      const points = [];
+      for (let i = 0; i < N; i++) {
+        const t = Math.random() * Math.PI * 2;
+        // Butterfly curve equation
+        const r = Math.exp(Math.cos(t)) - 2 * Math.cos(4 * t) + Math.pow(Math.sin(t / 12), 5);
+        
+        let x = Math.sin(t) * r;
+        let y = Math.cos(t) * r;
+        
+        // Wing bend factor in 3D depth (Z axis)
+        let z = Math.abs(x) * 0.45;
+        
+        // butterfly body particles
+        if (Math.random() < 0.1) {
+          x = (Math.random() - 0.5) * 0.15;
+          y = (Math.random() - 0.5) * 3.5;
+          z = (Math.random() - 0.5) * 0.15;
+        }
+        
+        points.push(new THREE.Vector3(x * 1.6, y * 1.6 - 0.3, z * 1.6));
+      }
+      return points;
+    }
+
+    function generateCat() {
+      const points = [];
+      for (let i = 0; i < N; i++) {
+        let x = 0, y = 0, z = 0;
+        if (i < 1800) {
+          // Sitting torso (ellipsoid)
+          const theta = Math.random() * Math.PI * 2;
+          const phi = Math.acos(2 * Math.random() - 1);
+          const r = Math.pow(Math.random(), 0.6);
+          x = r * 0.78 * Math.sin(phi) * Math.cos(theta);
+          y = -0.75 + r * 1.25 * Math.sin(phi) * Math.sin(theta);
+          z = r * 0.65 * Math.cos(phi);
+        } else if (i < 3000) {
+          // Head (Sphere)
+          const theta = Math.random() * Math.PI * 2;
+          const phi = Math.acos(2 * Math.random() - 1);
+          const r = Math.random() * 0.48;
+          x = r * Math.sin(phi) * Math.cos(theta);
+          y = 0.75 + r * Math.sin(phi) * Math.sin(theta);
+          z = r * Math.cos(phi);
+        } else if (i < 3400) {
+          // Left Ear triangle
+          const u = Math.random();
+          const v = Math.random() * (1 - u);
+          x = -0.12 - u * 0.25;
+          y = 1.05 + v * 0.45 + u * 0.2;
+          z = (Math.random() - 0.5) * 0.18;
+        } else if (i < 3800) {
+          // Right Ear triangle
+          const u = Math.random();
+          const v = Math.random() * (1 - u);
+          x = 0.12 + u * 0.25;
+          y = 1.05 + v * 0.45 + u * 0.2;
+          z = (Math.random() - 0.5) * 0.18;
+        } else if (i < 5000) {
+          // Sine wave tail
+          const t = Math.random();
+          x = 0.55 + Math.sin(t * 3.2) * 0.55;
+          y = -1.5 + t * 1.7;
+          z = (Math.random() - 0.5) * 0.12;
+        } else {
+          // Whiskers & paw details
+          const side = Math.random() < 0.5 ? -1 : 1;
+          const whiskerIdx = Math.floor(Math.random() * 3);
+          const length = Math.random() * 0.8;
+          x = side * (0.2 + length);
+          y = 0.65 + (whiskerIdx - 1) * 0.08 - (side * length * 0.08);
+          z = (Math.random() - 0.5) * 0.08;
+        }
+        points.push(new THREE.Vector3(x * 2.8, y * 2.8, z * 2.8));
+      }
+      return points;
+    }
+
+    // --- FLOWERS ---
+
+    function generateLotus() {
+      const points = [];
+      const petals = 6;
+      for (let i = 0; i < N; i++) {
+        const theta = (i / N) * Math.PI * 2 * 45;
+        const r = Math.sqrt(i / N) * 5.0;
+        
+        const amp = 1.0 + 0.3 * Math.sin(petals * theta);
+        
+        const x = r * amp * Math.cos(theta);
+        const z = r * amp * Math.sin(theta);
+        const y = Math.cos(r * 1.5) * 0.8 + (5.0 - r) * 0.25;
+        
+        points.push(new THREE.Vector3(x, y - 0.5, z));
+      }
+      return points;
+    }
+
+    function generateSunflower() {
+      const points = [];
+      for (let i = 0; i < N; i++) {
+        // Fermat's spiral (Golden angle)
+        const theta = i * 2.39996;
+        const r = Math.sqrt(i) * 0.082;
+        const x = r * Math.cos(theta);
+        const z = r * Math.sin(theta);
+        
+        const isPetal = r > 4.0;
+        // Bending outer petals slightly upwards
+        const y = isPetal ? (r - 4.0) * 0.3 : (Math.random() - 0.5) * 0.12;
+        
+        points.push(new THREE.Vector3(x, y, z));
+      }
+      return points;
+    }
+
+    function generateRose() {
+      const points = [];
+      for (let i = 0; i < N; i++) {
+        const phi = Math.random() * Math.PI * 2;
+        const t = Math.random(); 
+        const petals = 5;
+        const r = t * 4.0;
+        
+        // Rose curve formula layered vertically
+        const rCurve = r * (1.0 + 0.25 * Math.sin(petals * phi + t * Math.PI * 1.5));
+        const x = rCurve * Math.cos(phi);
+        const z = rCurve * Math.sin(phi);
+        const y = Math.pow(r, 1.4) * 0.32 - 1.4 + (Math.random() - 0.5) * 0.15;
+        
+        points.push(new THREE.Vector3(x, y, z));
+      }
+      return points;
+    }
+
+    // --- PLANETS ---
+
+    function generateSaturn() {
+      const points = [];
+      const sphereCount = Math.floor(N * 0.4);
+      for (let i = 0; i < N; i++) {
+        if (i < sphereCount) {
+          const theta = Math.random() * Math.PI * 2;
+          const phi = Math.acos(2.0 * Math.random() - 1.0);
+          const r = 2.0 + Math.random() * 0.4;
+          
+          const x = r * Math.sin(phi) * Math.cos(theta);
+          const y = r * Math.sin(phi) * Math.sin(theta);
+          const z = r * Math.cos(phi);
+          
+          points.push(new THREE.Vector3(x, y, z));
+        } else {
+          const theta = Math.random() * Math.PI * 2;
+          const rIn = 3.5;
+          const rOut = 6.2;
+          const r = rIn + Math.pow(Math.random(), 0.8) * (rOut - rIn);
+          
+          const x = r * Math.cos(theta);
+          const z = r * Math.sin(theta);
+          const y = (Math.random() - 0.5) * 0.18 + x * 0.1; // flat tilted plane
+          
+          points.push(new THREE.Vector3(x, y, z));
+        }
+      }
+      return points;
+    }
+
+    function generateGalaxy() {
+      const points = [];
+      const arms = 3;
+      for (let i = 0; i < N; i++) {
+        if (i < 1000) {
+          // Thick core bulge
+          const theta = Math.random() * Math.PI * 2;
+          const phi = Math.acos(2 * Math.random() - 1);
+          const r = Math.pow(Math.random(), 1.4) * 1.7;
+          const x = r * Math.sin(phi) * Math.cos(theta);
+          const y = r * Math.sin(phi) * Math.sin(theta);
+          const z = r * Math.cos(phi);
+          points.push(new THREE.Vector3(x, y * 0.8, z));
+        } else {
+          // Spiral Arms
+          const arm = i % arms;
+          const r = 1.4 + Math.pow(Math.random(), 1.4) * 6.6;
+          const theta = r * 0.75 + (arm * (Math.PI * 2 / arms)) + (Math.random() - 0.5) * 0.35;
+          
+          const x = r * Math.cos(theta);
+          const z = r * Math.sin(theta);
+          const y = (Math.random() - 0.5) * 0.35 * (8.2 - r) / 8.2;
+          
+          points.push(new THREE.Vector3(x, y, z));
+        }
+      }
+      return points;
+    }
+
+    function generateEarthMoon() {
+      const points = [];
+      const earthCount = Math.floor(N * 0.85); 
+      for (let i = 0; i < N; i++) {
+        if (i < earthCount) {
+          // Earth
+          const theta = Math.random() * Math.PI * 2;
+          const phi = Math.acos(2 * Math.random() - 1);
+          const r = 3.0 + (Math.random() - 0.5) * 0.12;
+          const x = r * Math.sin(phi) * Math.cos(theta);
+          const y = r * Math.sin(phi) * Math.sin(theta);
+          const z = r * Math.cos(phi);
+          points.push(new THREE.Vector3(x, y, z));
+        } else {
+          // Moon orbiting at side offset
+          const theta = Math.random() * Math.PI * 2;
+          const phi = Math.acos(2 * Math.random() - 1);
+          const r = 0.7 + (Math.random() - 0.5) * 0.04;
+          const x = 6.2 + r * Math.sin(phi) * Math.cos(theta);
+          const y = 0.8 + r * Math.sin(phi) * Math.sin(theta);
+          const z = -1.0 + r * Math.cos(phi);
+          points.push(new THREE.Vector3(x, y, z));
+        }
+      }
+      return points;
+    }
+
+    // --- SHAPES ---
+
+    function generateHeart() {
+      const points = [];
+      for (let i = 0; i < N; i++) {
+        const t = Math.random() * Math.PI * 2;
+        const p = Math.random() * Math.PI * 2;
+        
+        const x = 16 * Math.pow(Math.sin(t), 3);
+        const y = 13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t);
+        const z = 6 * Math.sin(p) * Math.sin(t);
+        
+        points.push(new THREE.Vector3(x * 0.3, y * 0.3 - 0.5, z * 0.3));
+      }
+      return points;
+    }
+
+    function generateBuddha() {
+      const points = [];
+      for (let i = 0; i < N; i++) {
+        let x = 0, y = 0, z = 0;
+        if (i < 1600) {
+          // Crossed legs base
+          const theta = Math.random() * Math.PI * 2;
+          const phi = Math.acos(2.0 * Math.random() - 1.0);
+          const r = Math.pow(Math.random(), 0.6);
+          x = r * 1.5 * Math.sin(phi) * Math.cos(theta);
+          y = -0.55 + r * 0.38 * Math.sin(phi) * Math.sin(theta);
+          z = r * 0.9 * Math.cos(phi);
+        } else if (i < 3400) {
+          // Torso
+          const h = Math.random();
+          y = -0.3 + h * 0.95;
+          const halfWidth = 0.35 + (1.0 - h) * 0.45;
+          x = (Math.random() - 0.5) * 2 * halfWidth;
+          z = (Math.random() - 0.5) * 0.52 * (1.1 - h * 0.4);
+        } else if (i < 4200) {
+          // Head
+          const theta = Math.random() * Math.PI * 2;
+          const phi = Math.acos(2.0 * Math.random() - 1.0);
+          const r = Math.random() * 0.32;
+          x = r * Math.sin(phi) * Math.cos(theta);
+          y = 0.95 + r * Math.sin(phi) * Math.sin(theta);
+          z = r * Math.cos(phi);
+        } else if (i < 4500) {
+          // Bun
+          const theta = Math.random() * Math.PI * 2;
+          const phi = Math.acos(2.0 * Math.random() - 1.0);
+          const r = Math.random() * 0.12;
+          x = r * Math.sin(phi) * Math.cos(theta);
+          y = 1.3 + r * Math.sin(phi) * Math.sin(theta);
+          z = r * Math.cos(phi);
+        } else if (i < 5700) {
+          // Halo Disk
+          const r = 0.45 + Math.random() * 0.48;
+          const theta = Math.random() * Math.PI * 2;
+          x = r * Math.cos(theta);
+          y = 0.88 + r * Math.sin(theta);
+          z = -0.25 + (Math.random() - 0.5) * 0.05;
+        } else {
+          // Hands
+          const theta = Math.random() * Math.PI * 2;
+          const phi = Math.acos(2.0 * Math.random() - 1.0);
+          const r = Math.random() * 0.16;
+          x = r * Math.sin(phi) * Math.cos(theta);
+          y = -0.35 + r * Math.sin(phi) * Math.sin(theta);
+          z = 0.35 + r * Math.cos(phi);
+        }
+        points.push(new THREE.Vector3(x * 3.4, y * 3.4 - 0.8, z * 3.4));
+      }
+      return points;
+    }
+
+    function generateTorusKnot() {
+      const points = [];
+      for (let i = 0; i < N; i++) {
+        const t = (i / N) * Math.PI * 2 * 25; 
+        const p = 3;
+        const q = 7;
+        
+        const r = 3.0 + 1.2 * Math.cos(q * t);
+        const x = r * Math.cos(p * t);
+        const z = r * Math.sin(p * t);
+        const y = 1.2 * Math.sin(q * t);
+        
+        const phi = Math.random() * Math.PI * 2;
+        const rTube = Math.random() * 0.16;
+        const dx = rTube * Math.cos(phi);
+        const dy = rTube * Math.sin(phi);
+        
+        points.push(new THREE.Vector3(x + dx, y + dy, z));
+      }
+      return points;
+    }
+
+    // --- INPUT TEXT IN 3D ---
+
+    function generateTextPoints(text) {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = 512;
+      canvas.height = 128;
+      
+      // Clear black background
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      
+      // Draw bold white text
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 72px "Orbitron", "Inter", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+      
+      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const data = imgData.data;
+      const pixelPoints = [];
+      
+      // Sample pixels scanning canvas grid
+      const step = 2;
+      for (let y = 0; y < canvas.height; y += step) {
+        for (let x = 0; x < canvas.width; x += step) {
+          const idx = (y * canvas.width + x) * 4;
+          if (data[idx] > 127) {
+            // Convert to centered 3D positions
+            const px = (x - canvas.width / 2) * 0.038;
+            const py = -(y - canvas.height / 2) * 0.038;
+            pixelPoints.push({ x: px, y: py });
+          }
+        }
+      }
+      
+      const points = [];
+      if (pixelPoints.length === 0) {
+        // Fallback random cloud
+        for (let i = 0; i < N; i++) {
+          points.push(new THREE.Vector3((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8));
+        }
+        return points;
+      }
+      
+      // Redistribute sampled coordinates uniformly up to particle size count N
+      for (let i = 0; i < N; i++) {
+        const pIdx = i % pixelPoints.length;
+        const pt = pixelPoints[pIdx];
+        const noise = 0.06;
+        const x = pt.x + (Math.random() - 0.5) * noise;
+        const y = pt.y + (Math.random() - 0.5) * noise;
+        const z = (Math.random() - 0.5) * 0.22;
+        points.push(new THREE.Vector3(x, y, z));
+      }
+      return points;
+    }
+
+    // ==========================================
+    // Three.js Engine Setup
+    // ==========================================
+
+    function initEngine() {
+      const container = document.getElementById('canvas-container');
+      
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x050608, 0.015);
+      
+      clock = new THREE.Clock();
+      
+      camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+      camera.position.set(0, 0, 14);
+      
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+      
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.05;
+      controls.maxDistance = 30;
+      controls.minDistance = 6;
+      controls.enablePan = false;
+      
+      // Load static math shape vectors
+      templates = {
+        butterfly: generateButterfly(),
+        cat: generateCat(),
+        lotus: generateLotus(),
+        sunflower: generateSunflower(),
+        rose: generateRose(),
+        saturn: generateSaturn(),
+        galaxy: generateGalaxy(),
+        earthMoon: generateEarthMoon(),
+        heart: generateHeart(),
+        buddha: generateBuddha(),
+        torusKnot: generateTorusKnot()
+      };
+      
+      // Main Particles Geometry
+      particleGeometry = new THREE.BufferGeometry();
+      const posArray = new Float32Array(N * 3);
+      
+      const startPoints = templates.heart;
+      for (let i = 0; i < N; i++) {
+        const i3 = i * 3;
+        posArray[i3] = startPoints[i].x;
+        posArray[i3+1] = startPoints[i].y;
+        posArray[i3+2] = startPoints[i].z;
+        morphSpeeds[i] = 0.02 + Math.random() * 0.055;
+      }
+      
+      particleGeometry.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+      
+      // Canvas Glow Circle texture
+      const size = 64;
+      const tCanvas = document.createElement('canvas');
+      tCanvas.width = size;
+      tCanvas.height = size;
+      const tCtx = tCanvas.getContext('2d');
+      const grad = tCtx.createRadialGradient(size/2, size/2, 0, size/2, size/2, size/2);
+      grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+      grad.addColorStop(0.2, 'rgba(255, 255, 255, 0.8)');
+      grad.addColorStop(0.55, 'rgba(255, 255, 255, 0.16)');
+      grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      tCtx.fillStyle = grad;
+      tCtx.fillRect(0, 0, size, size);
+      
+      particleMaterial = new THREE.PointsMaterial({
+        color: targetColor,
+        size: 0.18,
+        map: new THREE.CanvasTexture(tCanvas),
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        transparent: true
+      });
+      
+      particleSystem = new THREE.Points(particleGeometry, particleMaterial);
+      particleGroup = new THREE.Group();
+      particleGroup.add(particleSystem);
+      scene.add(particleGroup);
+      
+      // Background Space Stars
+      const starGeo = new THREE.BufferGeometry();
+      const starCount = 1200;
+      const starPos = new Float32Array(starCount * 3);
+      for (let i = 0; i < starCount; i++) {
+        const i3 = i * 3;
+        const u = Math.random();
+        const v = Math.random();
+        const theta = u * Math.PI * 2;
+        const phi = Math.acos(2.0 * v - 1.0);
+        const radius = 35 + Math.random() * 25;
+        
+        starPos[i3] = radius * Math.sin(phi) * Math.cos(theta);
+        starPos[i3+1] = radius * Math.sin(phi) * Math.sin(theta);
+        starPos[i3+2] = radius * Math.cos(phi);
+      }
+      starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+      const starMat = new THREE.PointsMaterial({
+        color: 0xffffff,
+        size: 0.05,
+        transparent: true,
+        opacity: 0.35,
+        depthWrite: false
+      });
+      starField = new THREE.Points(starGeo, starMat);
+      scene.add(starField);
+      
+      window.addEventListener('resize', onWindowResize);
+      
+      // Color theme event trigger
+      const colorPicker = document.getElementById('color-picker');
+      const colorHex = document.getElementById('color-hex');
+      colorPicker.addEventListener('input', (e) => {
+        const val = e.target.value;
+        colorHex.textContent = val.toUpperCase();
+        targetColor.set(val);
+        document.documentElement.style.setProperty('--accent-color', val);
+        document.documentElement.style.setProperty('--accent-glow', val + '66');
+      });
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    // ==========================================
+    // Dynamic Select dropdowns binding
+    // ==========================================
+
+    const subshapes = {
+      animals: [
+        { value: 'butterfly', label: 'Butterfly' },
+        { value: 'cat', label: 'Cat Silhouette' }
+      ],
+      flowers: [
+        { value: 'lotus', label: 'Lotus Blossom' },
+        { value: 'sunflower', label: 'Sunflower' },
+        { value: 'rose', label: 'Rose Bud' }
+      ],
+      planets: [
+        { value: 'saturn', label: 'Saturn & Rings' },
+        { value: 'galaxy', label: 'Spiral Galaxy' },
+        { value: 'earthMoon', label: 'Earth & Moon' }
+      ],
+      shapes: [
+        { value: 'heart', label: '3D Heart' },
+        { value: 'buddha', label: 'Buddha Statue' },
+        { value: 'torusKnot', label: 'Torus Knot' }
+      ]
+    };
+
+    function onCategoryChange() {
+      const cat = document.getElementById('category-select').value;
+      const subshapeSection = document.getElementById('subshape-section');
+      const inputSection = document.getElementById('text-input-section');
+      const subSelect = document.getElementById('subshape-select');
+      
+      if (cat === 'text') {
+        subshapeSection.style.display = 'none';
+        inputSection.style.display = 'block';
+        
+        const txt = document.getElementById('text-input').value || 'AETHER';
+        updateTextTemplate(txt);
+      } else {
+        subshapeSection.style.display = 'block';
+        inputSection.style.display = 'none';
+        
+        // Load options dynamically
+        subSelect.innerHTML = '';
+        subshapes[cat].forEach(item => {
+          const opt = document.createElement('option');
+          opt.value = item.value;
+          opt.textContent = item.label;
+          subSelect.appendChild(opt);
+        });
+        onSubshapeChange();
+      }
+    }
+
+    function onSubshapeChange() {
+      const val = document.getElementById('subshape-select').value;
+      switchTemplate(val);
+    }
+
+    function updateTextTemplate(txt) {
+      templates['customText'] = generateTextPoints(txt);
+      switchTemplate('customText');
+    }
+
+    function switchTemplate(name) {
+      if (!templates[name]) return;
+      currentTemplateName = name;
+    }
+
+    // Bind custom text box input listener
+    const textInput = document.getElementById('text-input');
+    textInput.addEventListener('input', (e) => {
+      updateTextTemplate(e.target.value);
+    });
+
+    // ==========================================
+    // MediaPipe Hand Tracker Setup
+    // ==========================================
+
+    function initHandTracking() {
+      const overlay = document.getElementById('landmark-overlay');
+      overlay.width = overlay.clientWidth;
+      overlay.height = overlay.clientHeight;
+
+      handsTracker = new Hands({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+      });
+
+      handsTracker.setOptions({
+        maxNumHands: 2,
+        modelComplexity: 1,
+        minDetectionConfidence: 0.6,
+        minTrackingConfidence: 0.6
+      });
+
+      handsTracker.onResults((results) => {
+        // Sync size
+        if (overlay.width !== overlay.clientWidth || overlay.height !== overlay.clientHeight) {
+          overlay.width = overlay.clientWidth;
+          overlay.height = overlay.clientHeight;
+        }
+        
+        const overlayCtx = overlay.getContext('2d');
+        overlayCtx.clearRect(0, 0, overlay.width, overlay.height);
+        
+        const container = document.querySelector('.webcam-container');
+        
+        if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+          container.classList.add('tracking');
+          updateStatusText("TRACKING: ACTIVE", "var(--accent-color)");
+          
+          results.multiHandLandmarks.forEach((landmarks, index) => {
+            const handedness = results.multiHandedness[index].label; 
+            drawHandSkeleton(overlayCtx, landmarks, handedness);
+          });
+          
+          calculateGestures(results);
+        } else {
+          container.classList.remove('tracking');
+          updateStatusText("TRACKING: IDLE", "rgba(255, 255, 255, 0.4)");
+          hasHandsDetected = false;
+        }
+      });
+
+      // Bind text input section toggle
+      onCategoryChange();
+
+      // Launch the camera stream
+      startCamera();
+    }
+
+    async function startCamera() {
+      const video = document.getElementById('webcam');
+      try {
+        // Grab local media webcam stream
+        activeStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            width: { ideal: 640 },
+            height: { ideal: 480 },
+            facingMode: "user"
+          },
+          audio: false
+        });
+        
+        video.srcObject = activeStream;
+        cameraActive = true;
+        
+        video.onloadedmetadata = () => {
+          video.play();
+          trackFrame(); // start the recursive animation loop
+        };
+        
+        updateStatusText("TRACKING: IDLE", "rgba(255, 255, 255, 0.5)");
+      } catch (err) {
+        console.error("Camera acquisition failed:", err);
+        updateStatusText("WEBCAM BLOCKED", "#ff3366");
+        document.getElementById('webcam-toggle').classList.remove('active');
+        document.getElementById('webcam-toggle').textContent = "Camera Error";
+        hasHandsDetected = false;
+      }
+    }
+
+    // Custom Queue-based frame processor. Avoids thread locking
+    async function trackFrame() {
+      if (!cameraActive) return;
+      
+      const video = document.getElementById('webcam');
+      if (video.readyState >= 2 && !isProcessingFrame) {
+        isProcessingFrame = true;
+        try {
+          // Deliver frames to MediaPipe model
+          await handsTracker.send({ image: video });
+        } catch (e) {
+          console.error("Tracking frame failed:", e);
+        }
+        isProcessingFrame = false;
+      }
+      
+      requestAnimationFrame(trackFrame);
+    }
+
+    function toggleWebcam() {
+      const btn = document.getElementById('webcam-toggle');
+      if (cameraActive) {
+        if (activeStream) {
+          activeStream.getTracks().forEach(t => t.stop());
+        }
+        cameraActive = false;
+        btn.classList.remove('active');
+        btn.textContent = "Unmute Webcam";
+        
+        updateStatusText("WEBCAM MUTED", "rgba(255, 255, 255, 0.4)");
+        document.querySelector('.webcam-container').classList.remove('tracking');
+        hasHandsDetected = false;
+      } else {
+        startCamera();
+        btn.classList.add('active');
+        btn.textContent = "Mute Webcam";
+      }
+    }
+
+    function updateStatusText(text, color) {
+      const label = document.getElementById('tracking-status-text');
+      label.textContent = text;
+      label.style.color = color;
+    }
+
+    function drawHandSkeleton(ctx, landmarks, handedness) {
+      const w = ctx.canvas.width;
+      const h = ctx.canvas.height;
+      
+      // Draw links
+      ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent-color').trim() || '#00ffaa';
+      ctx.lineWidth = 2.5;
+      
+      HAND_CONNECTIONS.forEach(([p1, p2]) => {
+        const pt1 = landmarks[p1];
+        const pt2 = landmarks[p2];
+        if (pt1 && pt2) {
+          ctx.beginPath();
+          ctx.moveTo(pt1.x * w, pt1.y * h);
+          ctx.lineTo(pt2.x * w, pt2.y * h);
+          ctx.stroke();
+        }
+      });
+
+      // Draw knuckles
+      ctx.fillStyle = '#ff0066';
+      landmarks.forEach(pt => {
+        ctx.beginPath();
+        ctx.arc(pt.x * w, pt.y * h, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Hand side wrist markers
+      if (landmarks[0]) {
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 10px Inter, sans-serif';
+        ctx.fillText(handedness === 'Left' ? 'L' : 'R', landmarks[0].x * w - 4, landmarks[0].y * h + 14);
+      }
+    }
+
+    // ==========================================
+    // Gesture Metric Calculation
+    // ==========================================
+
+    function calculateGestures(results) {
+      hasHandsDetected = true;
+      let leftHand = null;
+      let rightHand = null;
+      
+      results.multiHandLandmarks.forEach((landmarks, idx) => {
+        const label = results.multiHandedness[idx].label;
+        if (label === 'Left') leftHand = landmarks;
+        else if (label === 'Right') rightHand = landmarks;
+      });
+
+      if (leftHand && rightHand) {
+        leftTensionTarget = getTensionScore(leftHand);
+        rightTensionTarget = getTensionScore(rightHand);
+        document.getElementById('left-hand-label').textContent = "Scale L";
+        document.getElementById('right-hand-label').textContent = "Expand R";
+      } else if (leftHand) {
+        const val = getTensionScore(leftHand);
+        leftTensionTarget = val;
+        rightTensionTarget = val;
+        document.getElementById('left-hand-label').textContent = "Scale (L)";
+        document.getElementById('right-hand-label').textContent = "Expand (L)";
+      } else if (rightHand) {
+        const val = getTensionScore(rightHand);
+        leftTensionTarget = val;
+        rightTensionTarget = val;
+        document.getElementById('left-hand-label').textContent = "Scale (R)";
+        document.getElementById('right-hand-label').textContent = "Expand (R)";
+      } else {
+        const val = getTensionScore(results.multiHandLandmarks[0]);
+        leftTensionTarget = val;
+        rightTensionTarget = val;
+        document.getElementById('left-hand-label').textContent = "Scale";
+        document.getElementById('right-hand-label').textContent = "Expand";
+      }
+    }
+
+    function getTensionScore(landmarks) {
+      const wrist = landmarks[0];
+      const mcp = landmarks[9];
+      
+      const handLength = Math.sqrt(
+        Math.pow(wrist.x - mcp.x, 2) +
+        Math.pow(wrist.y - mcp.y, 2) +
+        Math.pow(wrist.z - mcp.z, 2)
+      );
+
+      if (handLength < 0.005) return 1.0;
+
+      const tips = [4, 8, 12, 16, 20];
+      let distanceAccumulator = 0;
+      
+      tips.forEach(idx => {
+        const tip = landmarks[idx];
+        const dist = Math.sqrt(
+          Math.pow(tip.x - mcp.x, 2) +
+          Math.pow(tip.y - mcp.y, 2) +
+          Math.pow(tip.z - mcp.z, 2)
+        );
+        distanceAccumulator += dist;
+      });
+
+      const avgDist = distanceAccumulator / 5;
+      const normalizedRatio = avgDist / handLength;
+
+      // Closed fist ratio is ~0.55, open hand ratio is ~1.3
+      let score = (normalizedRatio - 0.55) / 0.75;
+      score = Math.max(0.0, Math.min(1.0, score));
+      
+      return score;
+    }
+
+    function updateTensionUI() {
+      const leftMeter = document.getElementById('left-meter');
+      const rightMeter = document.getElementById('right-meter');
+      const leftVal = document.getElementById('left-value');
+      const rightVal = document.getElementById('right-value');
+
+      leftMeter.style.width = `${Math.round(leftTension * 100)}%`;
+      rightMeter.style.width = `${Math.round(rightTension * 100)}%`;
+      
+      leftVal.textContent = `${Math.round(leftTension * 100)}%`;
+      rightVal.textContent = `${Math.round(rightTension * 100)}%`;
+    }
+
+    // ==========================================
+    // Render and Physics Loop
+    // ==========================================
+
+    function animate() {
+      requestAnimationFrame(animate);
+      
+      const time = clock.getElapsedTime();
+      controls.update();
+      
+      // Fallback breathing animation if no hands tracked
+      if (!hasHandsDetected) {
+        leftTensionTarget = 0.5 + 0.3 * Math.sin(time * 1.4);
+        rightTensionTarget = 0.5 + 0.25 * Math.cos(time * 1.1);
+        
+        const cat = document.getElementById('category-select').value;
+        const nameText = cat === 'text' ? 'Text' : 'Idle';
+        document.getElementById('left-hand-label').textContent = `${nameText} L`;
+        document.getElementById('right-hand-label').textContent = `${nameText} R`;
+      }
+
+      leftTension += (leftTensionTarget - leftTension) * 0.085;
+      rightTension += (rightTensionTarget - rightTension) * 0.085;
+      updateTensionUI();
+
+      particleMaterial.color.lerp(targetColor, 0.04);
+
+      // Group Scaling
+      const scaleValue = 0.5 + leftTension * 1.5; 
+      particleGroup.scale.setScalar(scaleValue);
+      
+      // Texture pulsing/glow animation specifically for custom text
+      const isCustomText = currentTemplateName === 'customText';
+      let pulse = 1.0;
+      if (isCustomText) {
+        pulse = 1.0 + 0.22 * Math.sin(time * 6.5); // Fast glow pulsing
+      }
+
+      // Sizing modulation
+      particleMaterial.size = (0.12 + (1.0 - leftTension) * 0.06 + rightTension * 0.08) * pulse;
+
+      // Coordinate expansion factor
+      const expansionFactor = 0.6 + rightTension * 1.4;
+
+      // Dynamic waviness displacement noise (only during hand expansion to animate fluid dispersal)
+      const noiseIntensity = rightTension * 0.42;
+      
+      const positionAttr = particleGeometry.attributes.position;
+      const targets = templates[currentTemplateName] || templates.heart;
+      
+      for (let i = 0; i < N; i++) {
+        const i3 = i * 3;
+        
+        const tx = targets[i].x * expansionFactor;
+        const ty = targets[i].y * expansionFactor;
+        const tz = targets[i].z * expansionFactor;
+        
+        const waveX = Math.sin(ty * 1.5 + time * 2.2) * noiseIntensity * 0.22;
+        const waveY = Math.cos(tx * 1.5 + time * 2.2) * noiseIntensity * 0.22;
+        const waveZ = Math.sin(tz * 1.5 + time * 2.2) * noiseIntensity * 0.22;
+        
+        const speed = morphSpeeds[i];
+        positionAttr.array[i3]   += (tx + waveX - positionAttr.array[i3]) * speed;
+        positionAttr.array[i3+1] += (ty + waveY - positionAttr.array[i3+1]) * speed;
+        positionAttr.array[i3+2] += (tz + waveZ - positionAttr.array[i3+2]) * speed;
+      }
+      
+      positionAttr.needsUpdate = true;
+
+      // Cosmological slow rotation
+      particleSystem.rotation.y = time * 0.05;
+      particleSystem.rotation.x = Math.sin(time * 0.03) * 0.1;
+      starField.rotation.y = time * -0.015;
+      
+      renderer.render(scene, camera);
+    }
+
+    // ==========================================
+    // Initialization Entry point
+    // ==========================================
+
+    window.onload = () => {
+      initEngine();
+      initHandTracking();
+      animate();
+      console.log("Aether 3D Engine and Tracking Initialized successfully.");
+    };
+  </script>
+</body>
+</html>
